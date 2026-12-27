@@ -2,7 +2,7 @@
 
 Evde bir şey bozulduğunda usta bulmayı kolaylaştıran mobil uygulama. Müşteri arızanın türünü seçiyor, ortalama fiyatı baştan görüyor, gün ve saat belirliyor. Usta da randevularını, bütçesini ve notlarını aynı yerden yürütüyor.
 
-**Dene:** [ustanet.netlify.app](https://ustanet.netlify.app) · Hesap açmaya gerek yok, giriş ekranında aşağı inip müşteri, usta ya da yönetici olarak girebilirsin.
+**Dene:** [atillakurhan.com/ustanet](https://atillakurhan.com/ustanet) · Hesap açmaya gerek yok, giriş ekranında aşağı inip müşteri, usta ya da yönetici olarak girebilirsin.
 
 ![UstaNet ekranları](docs/kapak.jpg)
 
