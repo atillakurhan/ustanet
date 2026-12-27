@@ -1,0 +1,27 @@
+name: Test ve derleme
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      # Anahtar depoda durmaz, yayına alırken yerine yazılır
+      - run: flutter build web --release --no-web-resources-cdn --dart-define=FIREBASE_API_KEY=ANAHTAR_YERI
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web
+          retention-days: 7
