@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function girisli() { return request.auth != null; }
+    function ben() { return request.auth.uid; }
+    function yonetici() { return girisli() && exists(/databases/$(database)/documents/kullanicilar/$(ben())) && get(/databases/$(database)/documents/kullanicilar/$(ben())).data.rol == 'yonetici'; }
+    function onayliUsta() { return girisli() && exists(/databases/$(database)/documents/ustalar/$(ben())) && get(/databases/$(database)/documents/ustalar/$(ben())).data.onayli == true; }
+    match /ayarlar/yonetici {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /kullanicilar/{uid} {
+      allow read: if girisli() && (ben() == uid || yonetici());
+      allow create: if girisli() && ben() == uid && request.resource.data.rol in ['musteri','usta'];
+      allow update: if girisli() && ((ben() == uid && request.resource.data.rol == resource.data.rol) || yonetici());
+      allow delete: if yonetici();
+    }
+    match /ustalar/{uid} {
+      allow read: if girisli();
+      allow create: if girisli() && ben() == uid && request.resource.data.onayli == false;
+      allow update: if yonetici() || (ben() == uid && request.resource.data.onayli == resource.data.onayli);
+      allow delete: if yonetici();
+    }
+    match /isler/{isId} {
+      allow read: if girisli() && (resource.data.musteriId == ben() || resource.data.ustaId == ben() || yonetici());
+      allow create: if girisli() && request.resource.data.musteriId == ben() && request.resource.data.durum == 'bekliyor';
+      allow update: if yonetici()
+        || (resource.data.ustaId == ben() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','ucretKurus','odendi']))
+        || (resource.data.musteriId == ben() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','puan','yorum']) && (request.resource.data.durum == resource.data.durum || request.resource.data.durum == 'iptal'));
+      allow delete: if yonetici();
+    }
+    match /doluluk/{slotId} {
+      allow read: if girisli();
+      allow create: if girisli() && request.resource.data.musteriId == ben();
+      allow delete: if girisli() && (resource.data.musteriId == ben() || resource.data.ustaId == ben() || yonetici());
+      allow update: if false;
+    }
+    match /ilanlar/{id} {
+      allow read: if yonetici() || (girisli() && (resource.data.tur == 'usta' || resource.data.sahipId == ben() || onayliUsta()));
+      allow create: if girisli() && request.resource.data.sahipId == ben() && request.resource.data.acik == true && request.resource.data.ustlenenId == ''
+        && (request.resource.data.tur == 'musteri' || (request.resource.data.tur == 'usta' && onayliUsta()));
+      allow update: if yonetici()
+        || (resource.data.sahipId == ben() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acik']) && request.resource.data.acik == false)
+        || (onayliUsta() && resource.data.tur == 'musteri' && resource.data.acik == true && request.resource.data.acik == false && request.resource.data.ustlenenId == ben()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acik','ustlenenId','ustlenenAdi','ustlenenTelefon']));
+      allow delete: if yonetici() || resource.data.sahipId == ben();
+    }
+    match /sohbetler/{sohbetId} {
+      function taraf(d) { return girisli() && (d.musteriId == ben() || d.ustaId == ben()); }
+      allow read: if girisli() && (resource == null || taraf(resource.data));
+      allow create: if taraf(request.resource.data);
+      allow update: if taraf(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sonMesaj','sonZaman','sonGonderen','okunduMusteri','okunduUsta']);
+      allow delete: if false;
+      match /mesajlar/{mesajId} {
+        allow read: if taraf(get(/databases/$(database)/documents/sohbetler/$(sohbetId)).data);
+        allow create: if taraf(get(/databases/$(database)/documents/sohbetler/$(sohbetId)).data)
+          && request.resource.data.gonderen == ben()
+          && request.resource.data.metin is string
+          && request.resource.data.metin.size() > 0
+          && request.resource.data.metin.size() <= 1000;
+        allow update: if taraf(get(/databases/$(database)/documents/sohbetler/$(sohbetId)).data)
+          && resource.data.gonderen != ben()
+          && resource.data.teklifDurumu == 'bekliyor'
+          && request.resource.data.teklifDurumu in ['kabul', 'ret']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teklifDurumu']);
+        allow delete: if false;
+      }
+    }
+    match /yorumlar/{isId} {
+      function isKaydi() { return get(/databases/$(database)/documents/isler/$(isId)).data; }
+      allow read: if girisli();
+      allow create: if girisli()
+        && isKaydi().musteriId == ben()
+        && isKaydi().durum == 'tamamlandi'
+        && request.resource.data.musteriId == ben()
+        && request.resource.data.ustaId == isKaydi().ustaId
+        && request.resource.data.puan in [1, 2, 3, 4, 5]
+        && request.resource.data.yanit == '';
+      allow update: if girisli() && resource.data.ustaId == ben()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['yanit']);
+      allow delete: if yonetici();
+    }
+    match /istatistik/{tur} {
+      allow read: if girisli();
+      allow write: if onayliUsta() || yonetici();
+    }
+  }
+}
